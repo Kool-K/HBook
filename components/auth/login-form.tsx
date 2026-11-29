@@ -6,6 +6,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Loader2, CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { isValidPhone, normalizePhoneInput } from '@/lib/utils'
 import { InstallPrompt } from '@/components/layout/install-prompt'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,17 +32,26 @@ export function LoginForm() {
       const supabase = createClient()
 
       if (mode === 'signup') {
+        if (!fullName.trim()) {
+          setError('Doctor name is required.')
+          return
+        }
+        if (!isValidPhone(phone)) {
+          setError('Please enter a valid 10-digit phone number.')
+          return
+        }
         if (password.length < 8) {
           setError('Password must be at least 8 characters.')
           return
         }
+        const normalizedPhone = normalizePhoneInput(phone) ?? phone.trim()
         const { data, error: signUpError } = await supabase.auth.signUp({
           email,
           password,
           options: {
             data: {
               full_name: fullName.trim(),
-              phone: phone.trim() || null,
+              phone: normalizedPhone,
             },
             emailRedirectTo: window.location.origin + '/dashboard',
           },
@@ -134,13 +144,13 @@ export function LoginForm() {
                     htmlFor="doctor-phone"
                     className="block text-sm font-medium text-[#0F172A]"
                   >
-                    Phone Number{' '}
-                    <span className="text-xs text-[#64748B] font-normal">(optional)</span>
+                    Phone Number <span className="text-red-500">*</span>
                   </label>
                   <Input
                     id="doctor-phone"
                     type="tel"
                     inputMode="tel"
+                    required
                     placeholder="+91 98765 43210"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}

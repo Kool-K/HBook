@@ -11,6 +11,7 @@ interface SchedulerPageProps {
   inspectAppointment?: AppointmentWithPatient | null
   defaultPatient?: Patient | null
   defaultDate?: string
+  doctorPhone?: string | null
 }
 
 export function SchedulerPage({
@@ -18,6 +19,7 @@ export function SchedulerPage({
   inspectAppointment = null,
   defaultPatient = null,
   defaultDate,
+  doctorPhone = null,
 }: SchedulerPageProps) {
   const [refreshSignal, setRefreshSignal] = useState(0)
   const [inspected, setInspected] = useState<AppointmentWithPatient | null>(
@@ -42,6 +44,7 @@ export function SchedulerPage({
             editAppointment={editAppointment}
             defaultPatient={defaultPatient}
             defaultDate={defaultDate}
+            initialDoctorPhone={doctorPhone}
             onSuccess={() => setRefreshSignal((s) => s + 1)}
           />
         </div>

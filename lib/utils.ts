@@ -218,6 +218,27 @@ export function formatWhatsAppPhone(phone?: string | null): string | null {
   return digits
 }
 
+/** Validate that a phone number contains 10-15 usable digits */
+export function isValidPhone(phone?: string | null): boolean {
+  return Boolean(formatWhatsAppPhone(phone))
+}
+
+/** Clean formatting for storing phone numbers while preserving country code if entered */
+export function normalizePhoneInput(phone?: string | null): string | null {
+  if (!phone) return null
+  const trimmed = phone.trim()
+  if (!trimmed) return null
+  const waDigits = formatWhatsAppPhone(trimmed)
+  if (!waDigits) return trimmed
+  if (trimmed.startsWith('+')) {
+    return `+${trimmed.replace(/\D/g, '')}`
+  }
+  if (waDigits.length === 12 && waDigits.startsWith('91')) {
+    return `+91 ${waDigits.slice(2, 7)} ${waDigits.slice(7)}`
+  }
+  return trimmed
+}
+
 export function buildWhatsAppDefaultMessage(
   appointmentDate: string,
   appointmentTime?: string | null

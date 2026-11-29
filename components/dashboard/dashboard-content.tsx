@@ -16,6 +16,7 @@ import {
   Phone,
   Loader2,
   ChevronRight,
+  BookUser,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,6 +43,7 @@ import type { AppointmentWithPatient } from '@/lib/supabase/types'
 import { PatientDetailModal } from '@/components/scheduler/patient-detail-modal'
 import { AppointmentDetailSheet } from '@/components/scheduler/appointment-detail-sheet'
 import { WhatsAppButton } from '@/components/scheduler/whatsapp-dialog'
+import { ContactImportDialog } from '@/components/scheduler/contact-import-dialog'
 import { PushSubscriptionManager } from '@/components/reminders/push-subscription-manager'
 import { toast } from '@/components/ui/use-toast'
 
@@ -69,6 +71,10 @@ export function DashboardContent({
     useState<AppointmentWithPatient | null>(null)
   const [newDate, setNewDate] = useState('')
   const [newTime, setNewTime] = useState('')
+  const [activeStatKey, setActiveStatKey] = useState<
+    'today' | 'upcoming' | 'contact' | 'overdue' | null
+  >(null)
+  const [importContactsOpen, setImportContactsOpen] = useState(false)
 
   const handleMarkContacted = async (appt: AppointmentWithPatient) => {
     setBusyId(appt.id)
@@ -138,42 +144,60 @@ export function DashboardContent({
 
   const stats = [
     {
+      key: 'today' as const,
       label: 'Today',
+      title: "Today's Appointments",
+      description: 'Scheduled patient visits for today',
+      items: todayAppointments,
       count: todayAppointments.length,
       icon: Calendar,
-      style: 'bg-blue-50 text-[#2563EB] border-blue-100',
+      style: 'bg-blue-50 text-[#2563EB] border-blue-200 hover:border-blue-400',
       textColor: 'text-[#1E3A8A]',
     },
     {
+      key: 'upcoming' as const,
       label: 'Upcoming (7d)',
+      title: 'Upcoming Appointments (Next 7 Days)',
+      description: 'Scheduled visits over the coming week',
+      items: upcomingAppointments,
       count: upcomingAppointments.length,
       icon: Clock,
-      style: 'bg-white text-[#2563EB] border-[#E2E8F0]',
+      style: 'bg-white text-[#2563EB] border-[#E2E8F0] hover:border-blue-300',
       textColor: 'text-[#0F172A]',
     },
     {
+      key: 'contact' as const,
       label: 'To Contact',
+      title: 'Patients to Contact',
+      description: 'Reminder date has arrived and waiting for outreach',
+      items: patientsToContact,
       count: patientsToContact.length,
       icon: BellRing,
       style:
         patientsToContact.length > 0
-          ? 'bg-amber-50 text-amber-700 border-amber-200'
-          : 'bg-white text-[#64748B] border-[#E2E8F0]',
+          ? 'bg-amber-50 text-amber-700 border-amber-200 hover:border-amber-400'
+          : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-blue-300',
       textColor:
         patientsToContact.length > 0 ? 'text-amber-800' : 'text-[#0F172A]',
     },
     {
+      key: 'overdue' as const,
       label: 'Overdue',
+      title: 'Overdue Follow-ups',
+      description: 'Past follow-up date without completion',
+      items: overdueAppointments,
       count: overdueAppointments.length,
       icon: AlertTriangle,
       style:
         overdueAppointments.length > 0
-          ? 'bg-red-50 text-red-700 border-red-200'
-          : 'bg-white text-[#64748B] border-[#E2E8F0]',
+          ? 'bg-red-50 text-red-700 border-red-200 hover:border-red-400'
+          : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-blue-300',
       textColor:
         overdueAppointments.length > 0 ? 'text-red-700' : 'text-[#0F172A]',
     },
   ]
+
+  const activeStat = stats.find((s) => s.key === activeStatKey) ?? null
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -187,26 +211,40 @@ export function DashboardContent({
             Daily follow-ups and patients due for a reminder call
           </p>
         </div>
-        <Button
-          asChild
-          className="bg-[#2563EB] hover:bg-[#1E3A8A] text-white h-11 px-5 rounded-xl shrink-0"
-        >
-          <Link href="/scheduler">
-            <CalendarPlus className="w-4 h-4" />
-            New Follow-up
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setImportContactsOpen(true)}
+            className="h-11 px-4 rounded-xl border-[#E2E8F0] bg-white hover:bg-gray-50"
+          >
+            <BookUser className="w-4 h-4 text-[#2563EB]" />
+            Import Contacts
+          </Button>
+          <Button
+            asChild
+            className="bg-[#2563EB] hover:bg-[#1E3A8A] text-white h-11 px-5 rounded-xl shrink-0"
+          >
+            <Link href="/scheduler">
+              <CalendarPlus className="w-4 h-4" />
+              New Follow-up
+            </Link>
+          </Button>
+        </div>
       </div>
 
-      {/* Stat Cards */}
+      {/* Tappable Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {stats.map((item) => {
           const Icon = item.icon
           return (
-            <div
-              key={item.label}
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setActiveStatKey(item.key)}
               className={cn(
-                'rounded-2xl border p-4 shadow-sm transition-colors',
+                'group rounded-2xl border p-4 shadow-sm transition-all text-left w-full cursor-pointer',
+                'hover:shadow-md active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]',
                 item.style
               )}
             >
@@ -216,10 +254,16 @@ export function DashboardContent({
                 </span>
                 <Icon className="w-4 h-4 opacity-80" />
               </div>
-              <p className={cn('text-2xl sm:text-3xl font-bold mt-2', item.textColor)}>
-                {item.count}
-              </p>
-            </div>
+              <div className="flex items-end justify-between mt-2">
+                <p className={cn('text-2xl sm:text-3xl font-bold leading-none', item.textColor)}>
+                  {item.count}
+                </p>
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium opacity-70 group-hover:opacity-100">
+                  Details
+                  <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </div>
+            </button>
           )
         })}
       </div>
@@ -677,6 +721,149 @@ export function DashboardContent({
           setSelectedAppointment(updated)
           router.refresh()
         }}
+      />
+
+      {/* Stat Card Details Dialog */}
+      <Dialog
+        open={Boolean(activeStat)}
+        onOpenChange={(o) => !o && setActiveStatKey(null)}
+      >
+        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col rounded-2xl">
+          {activeStat && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <activeStat.icon className="w-5 h-5 text-[#2563EB]" />
+                  <span>{activeStat.title}</span>
+                  <span className="ml-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[#EFF6FF] text-[#2563EB]">
+                    {activeStat.count}
+                  </span>
+                </DialogTitle>
+                <DialogDescription>{activeStat.description}</DialogDescription>
+              </DialogHeader>
+
+              <div className="overflow-y-auto divide-y divide-gray-100 -mx-1 px-1">
+                {activeStat.items.length === 0 ? (
+                  <div className="py-10 text-center space-y-3">
+                    <CheckCircle2 className="w-8 h-8 text-green-500 mx-auto opacity-80" />
+                    <p className="text-sm font-medium text-[#0F172A]">
+                      No appointments in this category
+                    </p>
+                    <Button
+                      asChild
+                      size="sm"
+                      className="bg-[#2563EB] hover:bg-[#1E3A8A]"
+                    >
+                      <Link href="/scheduler" onClick={() => setActiveStatKey(null)}>
+                        <CalendarPlus className="w-4 h-4" />
+                        Schedule Follow-up
+                      </Link>
+                    </Button>
+                  </div>
+                ) : (
+                  activeStat.items.map((appt) => (
+                    <div key={appt.id} className="py-3 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveStatKey(null)
+                            setSelectedAppointment(appt)
+                          }}
+                          className="text-left min-w-0 flex-1 group"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm text-[#0F172A] group-hover:text-[#2563EB] truncate">
+                              {appt.patient?.full_name}
+                            </span>
+                            <span className="text-xs font-medium text-[#2563EB]">
+                              Follow-up #{appt.followup_number}
+                            </span>
+                            <span
+                              className={cn(
+                                'px-2 py-0.5 rounded-full text-[11px] font-medium',
+                                STATUS_COLORS[appt.status]
+                              )}
+                            >
+                              {STATUS_LABELS[appt.status]}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#64748B] mt-1">
+                            {formatDateTime(appt.appointment_date, appt.appointment_time)} ·{' '}
+                            {FOLLOWUP_TYPE_LABELS[appt.followup_type]}
+                          </p>
+                          {appt.patient?.phone && (
+                            <p className="text-xs text-[#64748B] mt-0.5">
+                              {appt.patient.phone}
+                            </p>
+                          )}
+                        </button>
+
+                        {appt.patient?.phone && (
+                          <a
+                            href={`tel:${appt.patient.phone}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#2563EB] text-xs font-medium hover:bg-blue-100 shrink-0"
+                          >
+                            <Phone className="w-3 h-3" />
+                            Call
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        <WhatsAppButton appointment={appt} variant="chip" />
+                        {appt.status !== 'contacted' && appt.status !== 'completed' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busyId === appt.id}
+                            onClick={() => handleMarkContacted(appt)}
+                            className="h-8 text-xs border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                          >
+                            <PhoneCall className="w-3.5 h-3.5" />
+                            Mark contacted
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setActiveStatKey(null)
+                            openReschedule(appt)
+                          }}
+                          className="h-8 text-xs"
+                        >
+                          <CalendarClock className="w-3.5 h-3.5" />
+                          Reschedule
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setActiveStatKey(null)
+                            setSelectedAppointment(appt)
+                          }}
+                          className="h-8 text-xs text-[#2563EB]"
+                        >
+                          Full details →
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <ContactImportDialog
+        open={importContactsOpen}
+        onOpenChange={setImportContactsOpen}
+        onImported={() => router.refresh()}
       />
     </div>
   )

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { normalizeTime } from '@/lib/utils'
+import { isValidPhone, normalizeTime } from '@/lib/utils'
 import type { FollowupType, AppointmentStatus } from '@/lib/supabase/types'
 
 export async function GET(request: NextRequest) {
@@ -110,6 +110,35 @@ export async function POST(request: NextRequest) {
   if (rawTime && !normalizedTime) {
     return NextResponse.json(
       { error: 'appointment_time must be in valid HH:MM format' },
+      { status: 400 }
+    )
+  }
+
+  // Verify both doctor and patient have valid phone numbers before scheduling
+  const [{ data: doctorProfile }, { data: patientRecord }] = await Promise.all([
+    supabase.from('doctor_profiles').select('phone').eq('id', user.id).single(),
+    supabase
+      .from('patients')
+      .select('phone')
+      .eq('id', patient_id)
+      .eq('doctor_id', user.id)
+      .single(),
+  ])
+
+  if (!isValidPhone(doctorProfile?.phone)) {
+    return NextResponse.json(
+      { error: 'Please add your doctor phone number in Profile Settings before scheduling appointments.' },
+      { status: 400 }
+    )
+  }
+
+  if (!patientRecord) {
+    return NextResponse.json({ error: 'Patient not found' }, { status: 404 })
+  }
+
+  if (!isValidPhone(patientRecord.phone)) {
+    return NextResponse.json(
+      { error: 'Patient phone number is required before scheduling an appointment.' },
       { status: 400 }
     )
   }

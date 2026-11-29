@@ -60,12 +60,21 @@ export default async function SchedulerRoute({ searchParams }: SchedulerRoutePro
     }
   }
 
+  const [{ data: profile }] = await Promise.all([
+    supabase
+      .from('doctor_profiles')
+      .select('phone')
+      .eq('id', user.id)
+      .single(),
+  ])
+
   return (
     <SchedulerPage
       editAppointment={editAppointment}
       inspectAppointment={inspectAppointment}
       defaultPatient={defaultPatient}
       defaultDate={params.date}
+      doctorPhone={profile?.phone ?? null}
     />
   )
 }

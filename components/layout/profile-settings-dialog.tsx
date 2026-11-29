@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { isValidPhone } from '@/lib/utils'
 import { toast } from '@/components/ui/use-toast'
 
 interface ProfileSettingsDialogProps {
@@ -57,6 +58,14 @@ export function ProfileSettingsDialog({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!isValidPhone(phone)) {
+      toast({
+        variant: 'destructive',
+        title: 'Phone number required',
+        description: 'Please enter a valid 10-digit doctor phone number.',
+      })
+      return
+    }
     setSaving(true)
     try {
       const res = await fetch('/api/profile', {
@@ -150,7 +159,7 @@ export function ProfileSettingsDialog({
 
             <div className="space-y-1.5">
               <Label htmlFor="prof-phone" className="text-sm font-medium text-[#0F172A]">
-                Doctor Phone Number
+                Doctor Phone Number <span className="text-red-500">*</span>
               </Label>
               <div className="relative">
                 <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
@@ -158,6 +167,7 @@ export function ProfileSettingsDialog({
                   id="prof-phone"
                   type="tel"
                   inputMode="tel"
+                  required
                   placeholder="+91 98765 43210"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}

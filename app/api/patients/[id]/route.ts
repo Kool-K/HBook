@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isValidPhone, normalizePhoneInput } from '@/lib/utils'
 
 export async function GET(
   _request: NextRequest,
@@ -67,7 +68,14 @@ export async function PATCH(
     updates.full_name = body.full_name.trim()
   }
   if (body.phone !== undefined) {
-    updates.phone = body.phone?.trim() || null
+    const rawPhone = body.phone?.trim() ?? ''
+    if (!isValidPhone(rawPhone)) {
+      return NextResponse.json(
+        { error: 'A valid patient phone number (at least 10 digits) is required' },
+        { status: 400 }
+      )
+    }
+    updates.phone = normalizePhoneInput(rawPhone)
   }
   if (body.notes !== undefined) {
     updates.notes = body.notes?.trim() || null

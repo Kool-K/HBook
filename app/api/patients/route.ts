@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isValidPhone, normalizePhoneInput } from '@/lib/utils'
 
 export async function GET(request: NextRequest) {
   const supabase = await createClient()
@@ -49,12 +50,21 @@ export async function POST(request: NextRequest) {
   }
 
   const trimmedName = body.full_name?.trim()
-  const trimmedPhone = body.phone?.trim() || null
+  const rawPhone = body.phone?.trim() ?? ''
   const trimmedNotes = body.notes?.trim() || null
 
   if (!trimmedName) {
     return NextResponse.json({ error: 'Patient name is required' }, { status: 400 })
   }
+
+  if (!isValidPhone(rawPhone)) {
+    return NextResponse.json(
+      { error: 'A valid patient phone number (at least 10 digits) is required' },
+      { status: 400 }
+    )
+  }
+
+  const trimmedPhone = normalizePhoneInput(rawPhone)
 
   // Prevent accidental duplicate patients with the same name
   if (!body.force) {

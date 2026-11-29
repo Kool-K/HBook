@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Calendar,
@@ -10,6 +10,8 @@ import {
   Loader2,
   AlertTriangle,
   Sparkles,
+  BookUser,
+  Upload,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,6 +26,7 @@ import {
 } from '@/components/ui/select'
 import { PatientSearch } from './patient-search'
 import { TimeSlotPicker } from './time-slot-picker'
+import { ContactImportDialog } from './contact-import-dialog'
 import {
   cn,
   tomorrowIST,
@@ -33,9 +36,17 @@ import {
   formatTime,
   formatDateTime,
   calcReminderDate,
+  isValidPhone,
+  normalizePhoneInput,
+  formatWhatsAppPhone,
   FOLLOWUP_TYPES,
   ordinal,
 } from '@/lib/utils'
+import {
+  isContactPickerSupported,
+  pickDeviceContacts,
+  parseVCardFile,
+} from '@/lib/contacts'
 import type {
   AppointmentWithPatient,
   FollowupType,
@@ -47,6 +58,7 @@ interface AppointmentFormProps {
   editAppointment?: AppointmentWithPatient | null
   defaultPatient?: Patient | null
   defaultDate?: string
+  initialDoctorPhone?: string | null
   onSuccess?: () => void
 }
 
@@ -56,10 +68,18 @@ export function AppointmentForm({
   editAppointment = null,
   defaultPatient = null,
   defaultDate,
+  initialDoctorPhone = null,
   onSuccess,
 }: AppointmentFormProps) {
   const router = useRouter()
   const isEditing = Boolean(editAppointment)
+  const singleVcfInputRef = useRef<HTMLInputElement>(null)
+
+  const [doctorPhone, setDoctorPhone] = useState(initialDoctorPhone ?? '')
+  const [inlineDoctorPhone, setInlineDoctorPhone] = useState('')
+  const [savingDoctorPhone, setSavingDoctorPhone] = useState(false)
+  const [pickerSupported, setPickerSupported] = useState(false)
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
 
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(
     editAppointment?.patient ?? defaultPatient ?? null
@@ -108,6 +128,14 @@ export function AppointmentForm({
     appointmentTime: string
     reminderDate: string
   } | null>(null)
+
+  useEffect(() => {
+    setPickerSupported(isContactPickerSupported())
+  }, [])
+
+  useEffect(() => {
+    setDoctorPhone(initialDoctorPhone ?? '')
+  }, [initialDoctorPhone])
 
   // Sync when editAppointment or defaultPatient props change
   useEffect(() => {
@@ -183,13 +211,140 @@ export function AppointmentForm({
     }
   }
 
+  const applyImportedContact = async (name: string, rawPhone: string) => {
+    const normalizedPhone = normalizePhoneInput(rawPhone) ?? rawPhone.trim()
+    const targetDigits = formatWhatsAppPhone(normalizedPhone)
+
+    // Check if this patient/phone already exists so history remains continuous
+    try {
+      const res = await fetch(
+        `/api/patients?q=${encodeURIComponent(rawPhone.trim() || name)}`
+      )
+      if (res.ok) {
+        const json = await res.json()
+        const existing = ((json.patients ?? []) as Patient[]).find((p) => {
+          const d = formatWhatsAppPhone(p.phone)
+          return targetDigits && d && d === targetDigits
+        })
+        if (existing) {
+          handleSelectPatient(existing)
+          toast({
+            variant: 'success',
+            title: 'Existing patient matched',
+            description: `${existing.full_name} (${existing.phone})`,
+          })
+          return
+        }
+      }
+    } catch {
+      // Fall back to populating form directly
+    }
+
+    setSelectedPatient(null)
+    setDuplicatePatient(null)
+    setPatientName(name)
+    setPatientPhone(normalizedPhone)
+    toast({
+      variant: 'success',
+      title: 'Contact imported',
+      description: `${name} · ${normalizedPhone}`,
+    })
+  }
+
+  const handlePickContact = async () => {
+    if (pickerSupported) {
+      try {
+        const picked = await pickDeviceContacts(false)
+        if (picked.length === 0) return
+        const first = picked[0]
+        await applyImportedContact(first.name, first.phone)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return
+        toast({
+          variant: 'destructive',
+          title: 'Could not open contacts',
+          description: 'Try uploading a .vcf contact file instead.',
+        })
+      }
+    } else {
+      singleVcfInputRef.current?.click()
+    }
+  }
+
+  const handleSingleVcfChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const parsed = parseVCardFile(await file.text())
+      if (parsed.length === 0) {
+        toast({
+          variant: 'destructive',
+          title: 'No valid contact found',
+          description: 'Make sure the .vcf file has a name and 10-digit phone number.',
+        })
+        return
+      }
+      if (parsed.length === 1) {
+        await applyImportedContact(parsed[0].name, parsed[0].phone)
+      } else {
+        setImportDialogOpen(true)
+      }
+    } catch {
+      toast({
+        variant: 'destructive',
+        title: 'Invalid contact file',
+        description: 'Could not read that .vcf file.',
+      })
+    }
+  }
+
+  const handleSaveDoctorPhone = async () => {
+    if (!isValidPhone(inlineDoctorPhone)) {
+      toast({
+        variant: 'destructive',
+        title: 'Invalid phone number',
+        description: 'Please enter a valid 10-digit doctor phone number.',
+      })
+      return
+    }
+    setSavingDoctorPhone(true)
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: inlineDoctorPhone }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not save phone')
+      setDoctorPhone(data.profile?.phone ?? inlineDoctorPhone)
+      setError(null)
+      toast({
+        variant: 'success',
+        title: 'Doctor phone saved',
+        description: 'You can now schedule appointments.',
+      })
+      router.refresh()
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to save',
+        description: err instanceof Error ? err.message : 'Please try again',
+      })
+    } finally {
+      setSavingDoctorPhone(false)
+    }
+  }
+
   const createPatient = async (force = false): Promise<Patient> => {
     const res = await fetch('/api/patients', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         full_name: patientName.trim(),
-        phone: patientPhone.trim() || undefined,
+        phone: patientPhone.trim(),
         force,
       }),
     })
@@ -209,13 +364,18 @@ export function AppointmentForm({
   }
 
   const saveAppointmentForPatient = async (patient: Patient) => {
-    // Update phone if an existing patient had no phone and doctor entered one
-    if (patient.id && !patient.phone && patientPhone.trim()) {
-      await fetch(`/api/patients/${patient.id}`, {
+    const normalizedPatPhone = normalizePhoneInput(patientPhone) ?? patientPhone.trim()
+    // Ensure existing patient has the mandatory/updated phone number saved before booking
+    if (patient.id && (!patient.phone || patient.phone !== normalizedPatPhone)) {
+      const patchRes = await fetch(`/api/patients/${patient.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: patientPhone.trim() }),
-      }).catch(() => {})
+        body: JSON.stringify({ phone: normalizedPatPhone }),
+      })
+      if (!patchRes.ok) {
+        const patchErr = await patchRes.json().catch(() => ({}))
+        throw new Error(patchErr.error || 'Could not update patient phone number')
+      }
     }
 
     if (isEditing && editAppointment) {
@@ -301,8 +461,18 @@ export function AppointmentForm({
     setError(null)
     setSavedSummary(null)
 
+    if (!isEditing && !isValidPhone(doctorPhone)) {
+      setError('Please save your doctor phone number above before scheduling an appointment.')
+      return
+    }
+
     if (!selectedPatient && !patientName.trim()) {
       setError('Please enter or select a patient name.')
+      return
+    }
+
+    if (!isEditing && !isValidPhone(patientPhone)) {
+      setError('Please enter a valid 10-digit patient phone number.')
       return
     }
 
@@ -351,6 +521,45 @@ export function AppointmentForm({
         )}
       </div>
 
+      {/* Mandatory Doctor Phone Prompt if missing from legacy registration */}
+      {!isEditing && !isValidPhone(doctorPhone) && (
+        <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-2.5">
+          <div className="flex items-start gap-2 text-amber-900 text-xs">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Doctor phone number required</p>
+              <p className="text-amber-700 mt-0.5">
+                Add your clinic/doctor phone number once to enable appointment scheduling.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Input
+              type="tel"
+              inputMode="tel"
+              placeholder="+91 98765 43210"
+              value={inlineDoctorPhone}
+              onChange={(e) => setInlineDoctorPhone(e.target.value)}
+              className="bg-white h-9 text-sm flex-1"
+              aria-label="Doctor phone number"
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={savingDoctorPhone}
+              onClick={handleSaveDoctorPhone}
+              className="bg-[#2563EB] hover:bg-[#1E3A8A] h-9 shrink-0"
+            >
+              {savingDoctorPhone ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                'Save Phone'
+              )}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Success Banner */}
       {savedSummary && (
         <div className="mb-5 rounded-xl border border-green-200 bg-green-50 p-3.5 flex items-start gap-3">
@@ -370,11 +579,42 @@ export function AppointmentForm({
       )}
 
       <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-4">
-        {/* 1. Patient Name */}
+        {/* 1. Patient Name + Device Contact Import */}
         <div className="space-y-1.5">
-          <Label className="text-sm font-medium text-[#0F172A]">
-            Patient Name <span className="text-red-500">*</span>
-          </Label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label className="text-sm font-medium text-[#0F172A]">
+              Patient Name <span className="text-red-500">*</span>
+            </Label>
+
+            {!isEditing && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handlePickContact}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EFF6FF] border border-blue-200 text-xs font-medium text-[#2563EB] hover:bg-blue-100 transition-colors"
+                >
+                  <BookUser className="w-3.5 h-3.5" />
+                  {pickerSupported ? 'Pick from Contacts' : 'Import .vcf Contact'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportDialogOpen(true)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#E2E8F0] text-xs font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-gray-50 transition-colors"
+                  title="Bulk import multiple contacts"
+                >
+                  <Upload className="w-3 h-3" />
+                  Bulk
+                </button>
+                <input
+                  ref={singleVcfInputRef}
+                  type="file"
+                  accept=".vcf,text/vcard,text/x-vcard"
+                  onChange={handleSingleVcfChange}
+                  className="hidden"
+                />
+              </div>
+            )}
+          </div>
           {isEditing ? (
             <div className="px-3 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#0F172A]">
               {patientName}
@@ -430,11 +670,11 @@ export function AppointmentForm({
           </div>
         )}
 
-        {/* 2. Patient Phone (shown for new patient or when existing has no phone) */}
-        {!isEditing && (!selectedPatient || !selectedPatient.phone) && (
+        {/* 2. Mandatory Patient Phone */}
+        {!isEditing && (
           <div className="space-y-1.5">
             <Label htmlFor="patient-phone" className="text-sm font-medium text-[#0F172A]">
-              Phone Number <span className="text-xs text-[#64748B] font-normal">(optional)</span>
+              Phone Number <span className="text-red-500">*</span>
             </Label>
             <div className="relative">
               <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
@@ -442,6 +682,7 @@ export function AppointmentForm({
                 id="patient-phone"
                 type="tel"
                 inputMode="tel"
+                required
                 placeholder="e.g. +91 98765 43210"
                 value={patientPhone}
                 onChange={(e) => setPatientPhone(e.target.value)}
@@ -631,6 +872,12 @@ export function AppointmentForm({
           </Button>
         </div>
       </form>
+
+      <ContactImportDialog
+        open={importDialogOpen}
+        onOpenChange={setImportDialogOpen}
+        onImported={() => router.refresh()}
+      />
     </div>
   )
 }
