@@ -1,0 +1,14 @@
+.env.local
+.env*.local
+.env
+node_modules/
+.next/
+out/
+dist/
+*.log
+.DS_Store
+public/workbox-*.js
+public/sw.js
+public/sw.js.map
+public/worker-*.js
+public/fallback-*.js
