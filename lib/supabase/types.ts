@@ -85,6 +85,13 @@ export type ReminderLogRecord = {
   sent_at: string
 }
 
+export type DailyScheduleLogRecord = {
+  id: string
+  doctor_id: string
+  schedule_date: string
+  sent_at: string
+}
+
 export type AppointmentFormValues = {
   patient_id: string | null
   patient_name: string
@@ -284,6 +291,30 @@ export type Database = {
             columns: ['appointment_id']
             isOneToOne: true
             referencedRelation: 'appointments'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      daily_schedule_log: {
+        Row: DailyScheduleLogRecord
+        Insert: {
+          id?: string
+          doctor_id: string
+          schedule_date: string
+          sent_at?: string
+        }
+        Update: {
+          id?: string
+          doctor_id?: string
+          schedule_date?: string
+          sent_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'daily_schedule_log_doctor_id_fkey'
+            columns: ['doctor_id']
+            isOneToOne: false
+            referencedRelation: 'doctor_profiles'
             referencedColumns: ['id']
           }
         ]

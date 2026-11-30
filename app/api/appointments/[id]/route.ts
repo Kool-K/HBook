@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { normalizeTime } from '@/lib/utils'
+import { normalizeTime, todayIST } from '@/lib/utils'
+import { processDueReminders } from '@/lib/reminders'
 import type { AppointmentStatus, FollowupType } from '@/lib/supabase/types'
 
 export async function GET(
@@ -120,6 +121,18 @@ export async function PATCH(
     }
     console.error('[PATCH /api/appointments/[id]] Database error')
     return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  // Trigger reminder immediately if rescheduled/edited to a due reminder_date
+  if (
+    ['scheduled', 'rescheduled'].includes(data.status) &&
+    data.reminder_date &&
+    data.reminder_date <= todayIST()
+  ) {
+    await processDueReminders({
+      doctorId: user.id,
+      appointmentId: data.id,
+    }).catch(() => {})
   }
 
   return NextResponse.json({ appointment: data })

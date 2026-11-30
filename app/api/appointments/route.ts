@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { isValidPhone, normalizeTime } from '@/lib/utils'
+import { isValidPhone, normalizeTime, todayIST } from '@/lib/utils'
+import { processDueReminders } from '@/lib/reminders'
 import type { FollowupType, AppointmentStatus } from '@/lib/supabase/types'
 
 export async function GET(request: NextRequest) {
@@ -182,6 +183,16 @@ export async function POST(request: NextRequest) {
 
   if (fetchError) {
     return NextResponse.json({ error: fetchError.message }, { status: 500 })
+  }
+
+  // If the reminder date has already arrived (e.g. tomorrow's visit with 1-day reminder), send immediately
+  if (appointment.reminder_date && appointment.reminder_date <= todayIST()) {
+    await processDueReminders({
+      doctorId: user.id,
+      appointmentId: appointment.id,
+    }).catch((err) => {
+      console.error('[POST /api/appointments] Immediate reminder dispatch failed:', err)
+    })
   }
 
   return NextResponse.json(

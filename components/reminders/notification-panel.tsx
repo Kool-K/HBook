@@ -47,9 +47,16 @@ export function NotificationPanel() {
 
   useEffect(() => {
     fetchNotifications()
-    // Poll every 60 seconds for new notifications
+    // Poll every 60 seconds and also refresh immediately when new reminders dispatch
     const interval = setInterval(fetchNotifications, 60_000)
-    return () => clearInterval(interval)
+    const onUpdated = () => {
+      fetchNotifications()
+    }
+    window.addEventListener('hbook:notifications-updated', onUpdated)
+    return () => {
+      clearInterval(interval)
+      window.removeEventListener('hbook:notifications-updated', onUpdated)
+    }
   }, [fetchNotifications])
 
   const markRead = async (id: string) => {
@@ -136,9 +143,13 @@ export function NotificationPanel() {
                       <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{n.body}</p>
                       <div className="flex items-center justify-between mt-1">
                         <span className="text-xs text-gray-400">{relativeTime(n.sent_at)}</span>
-                        {n.appointment_id && (
+                        {(n.appointment_id || n.title.startsWith("Today's Schedule")) && (
                           <Link
-                            href={`/scheduler?appointment=${n.appointment_id}`}
+                            href={
+                              n.title.startsWith("Today's Schedule")
+                                ? '/dashboard'
+                                : `/scheduler?appointment=${n.appointment_id}`
+                            }
                             className="text-xs text-blue-600 hover:underline"
                             onClick={() => {
                               if (!n.read) markRead(n.id)

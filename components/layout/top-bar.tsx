@@ -11,12 +11,14 @@ import {
   Bell,
   ShieldCheck,
   UserCog,
+  Calculator,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { NotificationPanel } from '@/components/reminders/notification-panel'
 import { InstallPrompt } from './install-prompt'
 import { GlobalSearchDialog } from './global-search-dialog'
 import { ProfileSettingsDialog } from './profile-settings-dialog'
+import { CalculatorWidget } from './calculator-widget'
 import { PatientDetailModal } from '@/components/scheduler/patient-detail-modal'
 import { PushSubscriptionManager } from '@/components/reminders/push-subscription-manager'
 import {
@@ -39,6 +41,7 @@ export function TopBar({ title }: TopBarProps) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [notifSettingsOpen, setNotifSettingsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [calculatorOpen, setCalculatorOpen] = useState(false)
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -121,6 +124,18 @@ export function TopBar({ title }: TopBarProps) {
             <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-medium bg-white border border-[#E2E8F0] rounded">
               ⌘K
             </kbd>
+          </button>
+
+          {/* Calculator Widget trigger */}
+          <button
+            type="button"
+            onClick={() => setCalculatorOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#2563EB] hover:bg-blue-50 transition-colors text-xs font-medium"
+            aria-label="Open clinic calculator"
+            title="Clinic & Follow-up Calculator"
+          >
+            <Calculator className="w-4 h-4" />
+            <span className="hidden lg:inline">Calculator</span>
           </button>
 
           {/* Install HBook PWA button (only visible when installable / iOS Safari) */}
@@ -246,6 +261,11 @@ export function TopBar({ title }: TopBarProps) {
             )
           }
         }}
+      />
+
+      <CalculatorWidget
+        open={calculatorOpen}
+        onOpenChange={setCalculatorOpen}
       />
     </>
   )

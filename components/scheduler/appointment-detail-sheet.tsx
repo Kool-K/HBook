@@ -196,24 +196,26 @@ export function AppointmentDetailSheet({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto rounded-2xl">
-        <DialogHeader>
-          <div className="flex items-start justify-between gap-3 pr-6">
-            <div>
-              <DialogTitle className="text-lg font-bold text-[#0F172A]">
+        <DialogHeader className="text-left">
+          <div className="flex items-start justify-between gap-2.5 pr-7">
+            <div className="min-w-0 flex-1 text-left">
+              <DialogTitle className="text-lg font-bold text-[#0F172A] text-left leading-snug break-words">
                 {appointment.patient?.full_name}
               </DialogTitle>
-              <DialogDescription className="mt-0.5 flex items-center gap-2 flex-wrap">
-                <span className="font-medium text-[#2563EB]">
+              <DialogDescription className="mt-1 text-left text-xs sm:text-sm leading-relaxed">
+                <span className="font-semibold text-[#2563EB]">
                   Follow-up {appointment.followup_number} (
                   {ordinal(appointment.followup_number)})
                 </span>
-                <span>·</span>
-                <span>{FOLLOWUP_TYPE_LABELS[appointment.followup_type]}</span>
+                <span className="mx-1.5 text-gray-300">·</span>
+                <span className="text-[#64748B]">
+                  {FOLLOWUP_TYPE_LABELS[appointment.followup_type]}
+                </span>
               </DialogDescription>
             </div>
             <span
               className={cn(
-                'px-2.5 py-1 rounded-full text-xs font-semibold shrink-0',
+                'px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 mt-0.5',
                 STATUS_COLORS[appointment.status]
               )}
             >

@@ -17,6 +17,7 @@ import {
   Loader2,
   ChevronRight,
   BookUser,
+  Mail,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -75,6 +76,7 @@ export function DashboardContent({
     'today' | 'upcoming' | 'contact' | 'overdue' | null
   >(null)
   const [importContactsOpen, setImportContactsOpen] = useState(false)
+  const [sendingScheduleEmail, setSendingScheduleEmail] = useState(false)
 
   const handleMarkContacted = async (appt: AppointmentWithPatient) => {
     setBusyId(appt.id)
@@ -99,6 +101,64 @@ export function DashboardContent({
       })
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const handleEmailMySchedule = async () => {
+    setSendingScheduleEmail(true)
+    try {
+      const res = await fetch('/api/reminders/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'schedule' }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not send schedule email')
+      }
+
+      window.dispatchEvent(new CustomEvent('hbook:notifications-updated'))
+
+      if (data.appointmentCount === 0) {
+        toast({
+          title: 'No appointments today',
+          description: 'Add an appointment for today to email your daily schedule.',
+        })
+        return
+      }
+
+      if (!data.emailConfigured) {
+        toast({
+          variant: 'destructive',
+          title: 'Email sender not configured',
+          description: 'Please check SMTP_USER / SMTP_PASS or RESEND_API_KEY in Vercel.',
+        })
+        return
+      }
+
+      if (data.emailsSent > 0) {
+        toast({
+          variant: 'success',
+          title: "Today's schedule emailed",
+          description: data.recipientEmail
+            ? `Sent ${data.appointmentCount} appointment(s) to ${data.recipientEmail}.`
+            : `Sent ${data.appointmentCount} appointment(s) to your registered email.`,
+        })
+      } else {
+        toast({
+          variant: 'destructive',
+          title: 'Email delivery failed',
+          description: data.emailError || 'Check your SMTP settings and try again.',
+        })
+      }
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to send schedule',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      })
+    } finally {
+      setSendingScheduleEmail(false)
     }
   }
 
@@ -212,6 +272,20 @@ export function DashboardContent({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={sendingScheduleEmail}
+            onClick={handleEmailMySchedule}
+            className="h-11 px-4 rounded-xl border-[#E2E8F0] bg-white hover:bg-gray-50"
+          >
+            {sendingScheduleEmail ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
+            ) : (
+              <Mail className="w-4 h-4 text-[#2563EB]" />
+            )}
+            Email My Schedule
+          </Button>
           <Button
             type="button"
             variant="outline"

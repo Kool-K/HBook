@@ -13,6 +13,37 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray
 }
 
+async function getPushServiceWorkerRegistration(): Promise<ServiceWorkerRegistration> {
+  // Prefer existing active SW registration at root scope (next-pwa's /sw.js in production)
+  const existing = await navigator.serviceWorker.getRegistration('/')
+  if (existing) return existing
+
+  // In production, next-pwa generates /sw.js; in local dev fallback to /sw-push.js
+  try {
+    const res = await fetch('/sw.js', { method: 'HEAD', cache: 'no-store' })
+    if (res.ok) {
+      return await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    }
+  } catch {
+    // Fall back to /sw-push.js
+  }
+  return await navigator.serviceWorker.register('/sw-push.js', { scope: '/' })
+}
+
+async function saveSubscriptionToServer(sub: PushSubscription) {
+  const subJson = sub.toJSON()
+  if (!subJson.endpoint || !subJson.keys?.p256dh || !subJson.keys?.auth) return false
+  const res = await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      endpoint: subJson.endpoint,
+      keys: subJson.keys,
+    }),
+  })
+  return res.ok
+}
+
 export function usePushNotifications() {
   const [isSupported, setIsSupported] = useState(false)
   const [isSubscribed, setIsSubscribed] = useState(false)
@@ -31,15 +62,33 @@ export function usePushNotifications() {
     }
 
     setIsSupported(true)
-    setPermission(Notification.permission)
+    const currentPerm = Notification.permission
+    setPermission(currentPerm)
 
     try {
-      // Ensure push service worker is registered (works in both dev and prod)
-      let registration = await navigator.serviceWorker.getRegistration()
-      if (!registration) {
-        registration = await navigator.serviceWorker.register('/sw-push.js')
+      const registration = await getPushServiceWorkerRegistration()
+      await navigator.serviceWorker.ready
+      let existing = await registration.pushManager.getSubscription()
+
+      // If browser permission is already granted (e.g. granted via browser prompt or settings),
+      // automatically create/sync PushSubscription so this device (phone & laptop) stays registered.
+      if (currentPerm === 'granted') {
+        const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+        if (!existing && vapidKey) {
+          existing = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
+          })
+        }
+        if (existing) {
+          const syncKey = `hbook-push-synced:${existing.endpoint.slice(-24)}`
+          if (!sessionStorage.getItem(syncKey)) {
+            const ok = await saveSubscriptionToServer(existing)
+            if (ok) sessionStorage.setItem(syncKey, '1')
+          }
+        }
       }
-      const existing = await registration.pushManager.getSubscription()
+
       setSubscription(existing)
       setIsSubscribed(Boolean(existing))
     } catch (err) {
@@ -62,31 +111,23 @@ export function usePushNotifications() {
     setPermission(perm)
     if (perm !== 'granted') return false
 
-    let registration = await navigator.serviceWorker.getRegistration()
-    if (!registration) {
-      registration = await navigator.serviceWorker.register('/sw-push.js')
-    }
+    const registration = await getPushServiceWorkerRegistration()
     await navigator.serviceWorker.ready
 
-    const sub = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
-    })
+    let sub = await registration.pushManager.getSubscription()
+    if (!sub) {
+      sub = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
+      })
+    }
 
-    const subJson = sub.toJSON()
-    const res = await fetch('/api/push/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        endpoint: subJson.endpoint,
-        keys: subJson.keys,
-      }),
-    })
-
-    if (!res.ok) {
+    const ok = await saveSubscriptionToServer(sub)
+    if (!ok) {
       throw new Error('Failed to save push subscription')
     }
 
+    sessionStorage.setItem(`hbook-push-synced:${sub.endpoint.slice(-24)}`, '1')
     setSubscription(sub)
     setIsSubscribed(true)
     return true

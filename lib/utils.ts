@@ -239,16 +239,25 @@ export function normalizePhoneInput(phone?: string | null): string | null {
   return trimmed
 }
 
+export type WhatsAppLanguage = 'en' | 'mr'
+
 export function buildWhatsAppDefaultMessage(
   appointmentDate: string,
-  appointmentTime?: string | null
+  appointmentTime?: string | null,
+  language: WhatsAppLanguage = 'en'
 ): string {
   const datePart = formatDateWithDay(appointmentDate)
   const timePart = formatTime(appointmentTime)
-  if (timePart) {
-    return `Your appointment at Saylee (Hitaayu) Ayurvedic Clinic is scheduled on ${datePart} at ${timePart}.`
+
+  if (language === 'mr') {
+    const whenPart = timePart ? `${datePart} रोजी ${timePart} वाजता` : `${datePart} रोजी`
+    return `सायली (हितायू) आयुर्वेदिक क्लिनिक येथे आपली अपॉइंटमेंट ${whenPart} निश्चित केली आहे. कृपया वेळ निश्चित करा. जर आपल्याला अपॉइंटमेंटची वेळ बदलायची असेल, तर कृपया WhatsApp वर लवकरात लवकर कळवा.`
   }
-  return `Your appointment at Saylee (Hitaayu) Ayurvedic Clinic is scheduled on ${datePart}.`
+
+  const base = timePart
+    ? `Your appointment at Saylee (Hitaayu) Ayurvedic Clinic is scheduled on ${datePart} at ${timePart}.`
+    : `Your appointment at Saylee (Hitaayu) Ayurvedic Clinic is scheduled on ${datePart}.`
+  return `${base} Please confirm the time. If you want to reschedule your appointment please inform ASAP on Whatsapp.`
 }
 
 export function buildWhatsAppUrl(sanitizedPhone: string, message: string): string {
@@ -261,7 +270,7 @@ export const FOLLOWUP_TYPE_LABELS: Record<FollowupType, string> = {
   general: 'General appointment',
   medicine: 'Medicine follow-up',
   local_application: 'Local application follow-up',
-  crushed_tablets: 'Crushed tablets / pudding follow-up',
+  crushed_tablets: 'Crushed tablets / pudi follow-up',
   other: 'Other',
 }
 
@@ -269,7 +278,7 @@ export const FOLLOWUP_TYPES: { value: FollowupType; label: string }[] = [
   { value: 'general', label: 'General appointment' },
   { value: 'medicine', label: 'Medicine follow-up' },
   { value: 'local_application', label: 'Local application follow-up' },
-  { value: 'crushed_tablets', label: 'Crushed tablets / pudding follow-up' },
+  { value: 'crushed_tablets', label: 'Crushed tablets / pudi follow-up' },
   { value: 'other', label: 'Other' },
 ]
 

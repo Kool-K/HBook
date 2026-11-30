@@ -12,6 +12,7 @@ import {
   Sparkles,
   BookUser,
   Upload,
+  Calculator,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,6 +28,7 @@ import {
 import { PatientSearch } from './patient-search'
 import { TimeSlotPicker } from './time-slot-picker'
 import { ContactImportDialog } from './contact-import-dialog'
+import { CalculatorWidget } from '@/components/layout/calculator-widget'
 import {
   cn,
   tomorrowIST,
@@ -80,6 +82,7 @@ export function AppointmentForm({
   const [savingDoctorPhone, setSavingDoctorPhone] = useState(false)
   const [pickerSupported, setPickerSupported] = useState(false)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
+  const [calculatorOpen, setCalculatorOpen] = useState(false)
 
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(
     editAppointment?.patient ?? defaultPatient ?? null
@@ -400,6 +403,7 @@ export function AppointmentForm({
         title: 'Appointment updated',
         description: `${patient.full_name} — Follow-up #${data.appointment.followup_number} on ${formatDateTime(appointmentDate, appointmentTime)}`,
       })
+      window.dispatchEvent(new CustomEvent('hbook:notifications-updated'))
       router.push('/scheduler')
       router.refresh()
       onSuccess?.()
@@ -440,6 +444,7 @@ export function AppointmentForm({
       title: `Follow-up #${assignedNum} scheduled`,
       description: `${patient.full_name} on ${formatDateTime(appointmentDate, appointmentTime)}`,
     })
+    window.dispatchEvent(new CustomEvent('hbook:notifications-updated'))
 
     // Keep form clean and fast for next entry
     setNotes('')
@@ -736,7 +741,7 @@ export function AppointmentForm({
             />
           </div>
           {/* Quick date chips for <20s scheduling */}
-          <div className="flex flex-wrap gap-1.5 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
             {[
               { label: '+1 wk', days: 7 },
               { label: '+2 wks', days: 14 },
@@ -760,6 +765,14 @@ export function AppointmentForm({
                 </button>
               )
             })}
+            <button
+              type="button"
+              onClick={() => setCalculatorOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E2E8F0] bg-[#F8FAFC] text-[#2563EB] hover:bg-blue-50 transition-colors"
+            >
+              <Calculator className="w-3 h-3" />
+              Date Calc
+            </button>
           </div>
         </div>
 
@@ -877,6 +890,12 @@ export function AppointmentForm({
         open={importDialogOpen}
         onOpenChange={setImportDialogOpen}
         onImported={() => router.refresh()}
+      />
+
+      <CalculatorWidget
+        open={calculatorOpen}
+        onOpenChange={setCalculatorOpen}
+        onUseDate={(dateStr) => setAppointmentDate(dateStr)}
       />
     </div>
   )

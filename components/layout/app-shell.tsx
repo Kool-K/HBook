@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation'
 import { Sidebar } from './sidebar'
 import { TopBar } from './top-bar'
 import { MobileNav } from './mobile-nav'
+import { ReminderSyncAgent } from '@/components/reminders/reminder-sync-agent'
 
 interface AppShellProps {
   children: React.ReactNode
@@ -23,6 +24,7 @@ export function AppShell({ children, title }: AppShellProps) {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] overflow-x-hidden">
+      <ReminderSyncAgent />
       {/* Desktop Sidebar */}
       <Sidebar />
 

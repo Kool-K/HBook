@@ -18,6 +18,7 @@ import {
   buildWhatsAppUrl,
   formatDateWithDay,
   formatTime,
+  type WhatsAppLanguage,
 } from '@/lib/utils'
 import type { AppointmentWithPatient } from '@/lib/supabase/types'
 
@@ -35,10 +36,12 @@ export function WhatsAppButton({
   className,
 }: WhatsAppButtonProps) {
   const [open, setOpen] = useState(false)
+  const [language, setLanguage] = useState<WhatsAppLanguage>('en')
   const sanitizedPhone = formatWhatsAppPhone(appointment.patient?.phone)
   const defaultMessage = buildWhatsAppDefaultMessage(
     appointment.appointment_date,
-    appointment.appointment_time
+    appointment.appointment_time,
+    language
   )
   const [message, setMessage] = useState(defaultMessage)
 
@@ -47,14 +50,26 @@ export function WhatsAppButton({
       setMessage(
         buildWhatsAppDefaultMessage(
           appointment.appointment_date,
-          appointment.appointment_time
+          appointment.appointment_time,
+          language
         )
       )
     }
-  }, [open, appointment.appointment_date, appointment.appointment_time])
+  }, [open, appointment.appointment_date, appointment.appointment_time, language])
 
   if (!sanitizedPhone && hideIfNoPhone) {
     return null
+  }
+
+  const handleLanguageSwitch = (nextLang: WhatsAppLanguage) => {
+    setLanguage(nextLang)
+    setMessage(
+      buildWhatsAppDefaultMessage(
+        appointment.appointment_date,
+        appointment.appointment_time,
+        nextLang
+      )
+    )
   }
 
   const whatsappUrl = sanitizedPhone
@@ -123,14 +138,14 @@ export function WhatsAppButton({
             className="max-w-md rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-lg">
-                <span className="flex items-center justify-center w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700">
+            <DialogHeader className="text-left pr-6">
+              <DialogTitle className="flex items-center gap-2 text-lg text-left">
+                <span className="flex items-center justify-center w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 shrink-0">
                   <MessageCircle className="w-4 h-4" />
                 </span>
-                Send WhatsApp Reminder
+                <span>Send WhatsApp Reminder</span>
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="text-left">
                 To {appointment.patient?.full_name} (+{sanitizedPhone}) ·{' '}
                 {formatDateWithDay(appointment.appointment_date)}
                 {appointment.appointment_time
@@ -140,16 +155,50 @@ export function WhatsAppButton({
             </DialogHeader>
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor={`wa-msg-${appointment.id}`}
-                  className="text-xs font-semibold text-[#64748B] uppercase tracking-wide"
+              {/* Language Toggle Pill */}
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  className="inline-flex items-center rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-0.5"
+                  role="group"
+                  aria-label="Message language"
                 >
-                  Editable Message
-                </label>
+                  <button
+                    type="button"
+                    onClick={() => handleLanguageSwitch('en')}
+                    className={cn(
+                      'px-3 py-1 rounded-lg text-xs font-semibold transition-colors',
+                      language === 'en'
+                        ? 'bg-white text-[#2563EB] shadow-sm'
+                        : 'text-[#64748B] hover:text-[#0F172A]'
+                    )}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLanguageSwitch('mr')}
+                    className={cn(
+                      'px-3 py-1 rounded-lg text-xs font-semibold transition-colors',
+                      language === 'mr'
+                        ? 'bg-white text-[#2563EB] shadow-sm'
+                        : 'text-[#64748B] hover:text-[#0F172A]'
+                    )}
+                  >
+                    मराठी
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setMessage(defaultMessage)}
+                  onClick={() =>
+                    setMessage(
+                      buildWhatsAppDefaultMessage(
+                        appointment.appointment_date,
+                        appointment.appointment_time,
+                        language
+                      )
+                    )
+                  }
                   className="inline-flex items-center gap-1 text-xs text-[#2563EB] hover:underline"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -157,13 +206,21 @@ export function WhatsAppButton({
                 </button>
               </div>
 
-              <Textarea
-                id={`wa-msg-${appointment.id}`}
-                rows={4}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                className="text-sm rounded-xl resize-none"
-              />
+              <div className="space-y-1">
+                <label
+                  htmlFor={`wa-msg-${appointment.id}`}
+                  className="text-xs font-semibold text-[#64748B] uppercase tracking-wide block"
+                >
+                  Editable Message
+                </label>
+                <Textarea
+                  id={`wa-msg-${appointment.id}`}
+                  rows={5}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  className="text-sm rounded-xl resize-none leading-relaxed"
+                />
+              </div>
 
               <div className="flex gap-2 justify-end pt-1">
                 <Button
