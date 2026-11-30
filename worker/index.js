@@ -12,6 +12,8 @@ self.addEventListener('push', (event) => {
     body: data.body || 'You have a patient follow-up to review in HBook.',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
+    vibrate: [200, 100, 200],
+    renotify: true,
     data: { url: data.url || '/dashboard' },
     tag: data.tag || 'hbook-reminder',
   }

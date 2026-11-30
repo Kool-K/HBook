@@ -134,11 +134,14 @@ export function PushSubscriptionManager({
       const parts: string[] = [
         `Push sent to ${data.pushSent}/${data.pushDevices} device(s)`,
       ]
+      if (Array.isArray(data.pushErrors) && data.pushErrors.length > 0) {
+        parts.push(`Push note: ${data.pushErrors[0]}`)
+      }
       if (data.emailConfigured) {
         parts.push(data.emailSent ? 'Test email sent' : `Email error: ${data.emailError || 'failed'}`)
       }
       toast({
-        variant: data.pushSent > 0 || data.emailSent ? 'success' : 'default',
+        variant: data.pushSent > 0 || data.emailSent ? 'success' : 'destructive',
         title: 'Test alert triggered',
         description: parts.join(' · '),
       })

@@ -38,6 +38,7 @@ function escapeHtml(str: string): string {
 
 export async function sendEmail(params: {
   to: string
+  replyTo?: string
   subject: string
   html: string
   text: string
@@ -46,9 +47,16 @@ export async function sendEmail(params: {
   const smtpUser = process.env.SMTP_USER?.trim()
   const smtpPass = process.env.SMTP_PASS?.trim()
 
+  const plainText =
+    params.text?.trim() ||
+    params.html
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+
   if (resendKey) {
     const from =
-      process.env.EMAIL_FROM?.trim() || 'HBook Clinic <onboarding@resend.dev>'
+      process.env.EMAIL_FROM?.trim() || 'HBook Clinic Alerts <onboarding@resend.dev>'
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -58,10 +66,11 @@ export async function sendEmail(params: {
         },
         body: JSON.stringify({
           from,
+          reply_to: params.replyTo?.trim() || undefined,
           to: [params.to],
           subject: params.subject,
           html: params.html,
-          text: params.text,
+          text: plainText,
         }),
       })
       if (!res.ok) {
@@ -80,8 +89,9 @@ export async function sendEmail(params: {
   if (smtpUser && smtpPass) {
     const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com'
     const port = parseInt(process.env.SMTP_PORT?.trim() || '465', 10)
-    const from =
-      process.env.EMAIL_FROM?.trim() || `"Saylee (Hitaayu) Clinic · HBook" <${smtpUser}>`
+    // Match sender account identity cleanly to reduce Gmail spam scoring
+    const from = `"HBook Clinic Alerts" <${smtpUser}>`
+    const replyTo = params.replyTo?.trim() || smtpUser
 
     try {
       const transporter = nodemailer.createTransport({
@@ -95,9 +105,10 @@ export async function sendEmail(params: {
       })
       await transporter.sendMail({
         from,
+        replyTo,
         to: params.to,
         subject: params.subject,
-        text: params.text,
+        text: plainText,
         html: params.html,
       })
       return { sent: true }

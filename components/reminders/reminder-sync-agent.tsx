@@ -1,30 +1,50 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useCallback } from 'react'
 import { usePushNotifications } from '@/lib/hooks/use-push-notifications'
+import { todayIST } from '@/lib/utils'
 
 export function ReminderSyncAgent() {
-  // Automatically keeps push subscription synced if user granted notification permissions
-  usePushNotifications()
+  // Wait for push subscription sync to finish before triggering due reminder/schedule sync
+  const { ready, refresh } = usePushNotifications()
 
-  useEffect(() => {
-    const syncKey = `hbook-rem-sync:${new Date().toISOString().slice(0, 13)}`
+  const runSync = useCallback(async () => {
+    const syncKey = `hbook-rem-sync:${todayIST()}`
     if (sessionStorage.getItem(syncKey)) return
     sessionStorage.setItem(syncKey, '1')
 
-    fetch('/api/reminders/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'sync' }),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+    try {
+      await refresh()
+      const res = await fetch('/api/reminders/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sync' }),
+      })
+      if (res.ok) {
+        const data = await res.json()
         if (data && (data.dueProcessed > 0 || data.scheduleSent)) {
           window.dispatchEvent(new CustomEvent('hbook:notifications-updated'))
         }
-      })
-      .catch(() => {})
-  }, [])
+      }
+    } catch {
+      // Retry on next session if failed
+      sessionStorage.removeItem(syncKey)
+    }
+  }, [refresh])
+
+  useEffect(() => {
+    if (!ready) return
+    runSync()
+
+    // Also sync when installed PWA returns to foreground on a new IST day
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        runSync()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [ready, runSync])
 
   return null
 }

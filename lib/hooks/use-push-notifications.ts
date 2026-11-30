@@ -49,6 +49,7 @@ export function usePushNotifications() {
   const [isSubscribed, setIsSubscribed] = useState(false)
   const [permission, setPermission] = useState<NotificationPermission>('default')
   const [subscription, setSubscription] = useState<PushSubscription | null>(null)
+  const [ready, setReady] = useState(false)
 
   const checkStatus = useCallback(async () => {
     if (
@@ -58,7 +59,8 @@ export function usePushNotifications() {
       !('Notification' in window)
     ) {
       setIsSupported(false)
-      return
+      setReady(true)
+      return false
     }
 
     setIsSupported(true)
@@ -70,8 +72,8 @@ export function usePushNotifications() {
       await navigator.serviceWorker.ready
       let existing = await registration.pushManager.getSubscription()
 
-      // If browser permission is already granted (e.g. granted via browser prompt or settings),
-      // automatically create/sync PushSubscription so this device (phone & laptop) stays registered.
+      // If browser/PWA permission is already granted, automatically ensure this device is
+      // subscribed and persisted in push_subscriptions BEFORE reminder sync runs.
       if (currentPerm === 'granted') {
         const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
         if (!existing && vapidKey) {
@@ -91,8 +93,12 @@ export function usePushNotifications() {
 
       setSubscription(existing)
       setIsSubscribed(Boolean(existing))
+      setReady(true)
+      return Boolean(existing)
     } catch (err) {
       console.error('Push status check failed:', err)
+      setReady(true)
+      return false
     }
   }, [])
 
@@ -154,6 +160,7 @@ export function usePushNotifications() {
     isSupported,
     isSubscribed,
     permission,
+    ready,
     subscribe,
     unsubscribe,
     refresh: checkStatus,

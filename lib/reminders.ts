@@ -308,6 +308,7 @@ export async function processDueReminders(options?: {
 
         const emailRes = await sendEmail({
           to: doc.email,
+          replyTo: doc.email,
           ...emailMsg,
         })
         if (emailRes.sent) emailsSent++
@@ -495,6 +496,7 @@ export async function processDailyScheduleDigests(options?: {
 
         const mailRes = await sendEmail({
           to: doc.email,
+          replyTo: doc.email,
           ...emailContent,
         })
         if (mailRes.sent) {
@@ -562,9 +564,10 @@ export async function sendTestAlertsForDoctor(doctorId: string): Promise<{
     if (doc.email) {
       const res = await sendEmail({
         to: doc.email,
+        replyTo: doc.email,
         subject: 'HBook · Test Email Notification',
-        text: 'Your HBook reminder and daily Today’s Schedule email alerts are configured and working.',
-        html: `<div style="font-family:sans-serif;padding:20px;"><h2>HBook Alerts Active</h2><p>Your HBook reminder and daily <strong>Today&apos;s Schedule</strong> emails are configured and working cleanly.</p></div>`,
+        text: 'Hello Doctor,\n\nYour HBook reminder and daily Today’s Schedule email alerts are active and working.\n\n— HBook Clinic Alerts',
+        html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:20px;color:#0F172A;"><h2 style="margin:0 0 8px;">HBook Alerts Active</h2><p style="margin:0;color:#475569;">Your HBook follow-up reminder and daily <strong>Today&apos;s Schedule</strong> emails are configured and delivering cleanly.</p></div>`,
       })
       emailSent = res.sent
       emailError = res.error
